@@ -50,6 +50,11 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        # A twice-daily weigh-in sync with the app closed (WeightRefresh).
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - tech.abera.app.weights
         NSHealthShareUsageDescription: Sends your weigh-ins to abera.tech/fitness, where your goals are forecast.
         NSHealthUpdateUsageDescription: Only the demo build writes a weigh-in, to test sending them.
         ITSAppUsesNonExemptEncryption: false
