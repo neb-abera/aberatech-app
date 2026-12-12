@@ -58,6 +58,8 @@ public actor FakeAberaServer: HTTPTransport {
     public private(set) var weights: [String: Double] = [:]
     /// What the phone reported for runs that uploaded nothing.
     public private(set) var healthReports: [String] = []
+    /// Body fat by day, as abera.tech stores it from the phone's uploads.
+    public private(set) var bodyFat: [String: Double] = [:]
     public private(set) var calls: [String] = []
     public var offline = false
     public var latency: Duration = .zero
@@ -145,8 +147,13 @@ public actor FakeAberaServer: HTTPTransport {
                 return respond(request, 400)
             }
             var saved = 0
-            for weight in upload.weights where weights[weight.date] != weight.weightKg {
+            for weight in upload.weights {
+                let fat = weight.bodyFatPercent
+                guard weights[weight.date] != weight.weightKg || (fat != nil && bodyFat[weight.date] != fat) else {
+                    continue
+                }
                 weights[weight.date] = weight.weightKg
+                if let fat { bodyFat[weight.date] = fat }
                 saved += 1
             }
             return respond(request, 200, WeightUploadResult(saved: saved, unchanged: upload.weights.count - saved))

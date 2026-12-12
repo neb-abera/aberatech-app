@@ -3,6 +3,10 @@ import Testing
 
 @testable import AberaCore
 
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
 /// Apple Health's weigh-ins reach abera.tech/fitness: one a day, the last of
 /// the day, sent with the paired token, and not sent twice.
 struct WeightSyncTests {
@@ -105,6 +109,28 @@ struct WeightSyncTests {
                 DailyWeight(date: "2026-11-20", weightKg: 77.6),
                 DailyWeight(date: "2026-11-21", weightKg: 77.4, bodyFatPercent: 17.6),
             ])
+    }
+
+    @Test func the_scales_body_fat_reaches_abera_tech_and_a_new_reading_on_a_sent_day_is_sent() async {
+        let rig = await Self.rig([WeightSample(date: Self.at(day: 21, hour: 6), kilograms: 77.4, bodyFatPercent: 17.6)])
+        #expect(await rig.sync.run() == .sent(WeightUploadResult(saved: 1, unchanged: 0)))
+        #expect(await rig.server.bodyFat == ["2026-11-21": 17.6])
+
+        // The same weight with a new body fat is a change.
+        await rig.health.add(WeightSample(date: Self.at(day: 21, hour: 7), kilograms: 77.4, bodyFatPercent: 17.4))
+        #expect(await rig.sync.run() == .sent(WeightUploadResult(saved: 1, unchanged: 0)))
+        #expect(await rig.server.bodyFat == ["2026-11-21": 17.4])
+    }
+
+    @Test func the_fake_server_refuses_an_empty_upload_and_an_empty_report() async throws {
+        let server = FakeAberaServer(token: "abt_owner", name: "Neb", role: .owner)
+        for (path, body) in [("health/weights", #"{"weights":[]}"#), ("health/status", #"{"outcome":""}"#)] {
+            var request = URLRequest(url: Session.production.appendingPathComponent("api/app/\(path)"))
+            request.httpMethod = "POST"
+            request.setValue("Bearer abt_owner", forHTTPHeaderField: "Authorization")
+            request.httpBody = Data(body.utf8)
+            #expect(try await server.send(request).1.statusCode == 400)
+        }
     }
 
     @Test func a_day_without_body_fat_encodes_no_key() throws {
