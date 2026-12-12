@@ -1,4 +1,5 @@
 import AberaCore
+import BackgroundTasks
 import Foundation
 import HealthKit
 
@@ -84,6 +85,47 @@ struct HealthKitWeights: WeightReading {
         store.execute(query)
         store.enableBackgroundDelivery(for: bodyMass, frequency: .immediate) { _, _ in }
     }
+}
+
+/// A run of the weigh-in sync about twice a day, with no new weigh-in and
+/// the app closed. HealthKit wakes the app only for a new sample, and a
+/// wake whose read fails (Health is locked with the phone) left nothing to
+/// try again until the app was next opened. This catches those, and it
+/// reports to abera.tech so a phone gone quiet shows on its Data tab.
+/// iOS picks the moment, and runs it only while Background App Refresh is
+/// on for aberaTech.
+enum WeightRefresh {
+    static let identifier = "tech.abera.app.weights"
+    static let interval: TimeInterval = 12 * 3600
+
+    /// Before launch finishes, as BGTaskScheduler requires.
+    static func register(_ dependencies: Dependencies = .shared) {
+        guard let weights = dependencies.weights else { return }
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
+            schedule()
+            let done = UncheckedTask(task)
+            let work = Task {
+                _ = await weights.run()
+                done.complete(!Task.isCancelled)
+            }
+            task.expirationHandler = { work.cancel() }
+        }
+        schedule()
+    }
+
+    static func schedule() {
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: interval)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+}
+
+/// The refresh task, carried into the Swift task that ends it. iOS allows
+/// its completion from any thread, once.
+private struct UncheckedTask: @unchecked Sendable {
+    let task: BGTask
+    init(_ task: BGTask) { self.task = task }
+    func complete(_ success: Bool) { task.setTaskCompleted(success: success) }
 }
 
 /// HealthKit's completion handler, carried into the task that ends it.
