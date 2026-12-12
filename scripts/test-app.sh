@@ -112,6 +112,38 @@ xcodebuild test-without-building \
   2>&1 | tee build/xcodebuild.log \
   | grep --line-buffered -E '^(Test Case|Test Suite|\*\*)|error:|warning:|t = .*(Launch|Wait|Tap|Type|Find)'
 status="${PIPESTATUS[0]}"
+
+# A test that hangs past its time allowance kills the test runner. XCTest
+# restarts it and skips that test, so -retry-tests-on-failure never runs it
+# again. On 2026-12-03 testAddingARequestPutsItOnTheList hung at "Setting up
+# automation session" on the Xcode 27 simulator for 4 min 47 s and failed the
+# job with every other test green. A test that started and never finished
+# runs once more, alone, when nothing failed twice.
+hung=$(scripts/ui-test-outcomes.py hung < build/xcodebuild.log)
+twice=$(scripts/ui-test-outcomes.py failed-twice < build/xcodebuild.log)
+if [ "$status" -ne 0 ] && [ -n "$hung" ] && [ -z "$twice" ]; then
+  only=()
+  for t in $hung; do
+    echo "::warning title=UI test hung and ran again::$t never finished, and the test runner was restarted"
+    only+=("-only-testing:AberaTechUITests/AppUITests/$t")
+  done
+  rm -rf build/Rerun.xcresult
+  xcodebuild test-without-building \
+    -project AberaTech.xcodeproj \
+    -scheme AberaTech \
+    -destination "id=$device" \
+    -resultBundlePath build/Rerun.xcresult \
+    -derivedDataPath build/DerivedData \
+    "${only[@]}" \
+    -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance 120 \
+    -maximum-test-execution-time-allowance 300 \
+    "${signing[@]}" \
+    2>&1 | tee build/rerun.log \
+    | grep --line-buffered -E '^(Test Case|Test Suite|\*\*)|error:|warning:'
+  status="${PIPESTATUS[0]}"
+  echo "rerun of $hung: xcodebuild exited $status"
+fi
 set -e -o pipefail
 
 # A test that failed and then passed: a warning on the run, so a flake

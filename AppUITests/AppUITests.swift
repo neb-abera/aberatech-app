@@ -223,7 +223,16 @@ final class AppUITests: XCTestCase {
         let app = XCUIApplication()
         // A fresh permission state, so iOS shows the Health sheet on every
         // run. Without it the sheet came on some runs and not others.
-        app.resetAuthorizationStatus(for: .health)
+        // On 2026-12-03 the Xcode 27 simulator timed out the reset after
+        // 30 s on both tries, before launch. A hosted runner's simulator is
+        // new for each job, so the state is already fresh on a first try:
+        // a timed-out reset is let through, and a missing sheet still fails.
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        options.issueMatcher = { $0.compactDescription.contains("resetting authorization status") }
+        XCTExpectFailure("The simulator can time out resetting Health authorization.", options: options) {
+            app.resetAuthorizationStatus(for: .health)
+        }
         app.launchArguments = ["-demo", "-demo-owner", "-demo-health"]
         app.launch()
         // The launch refresh asks first. When that sheet does not come,
