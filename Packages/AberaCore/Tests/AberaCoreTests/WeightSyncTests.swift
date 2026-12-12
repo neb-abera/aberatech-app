@@ -90,6 +90,30 @@ struct WeightSyncTests {
         #expect(daily == [DailyWeight(date: "2026-11-20", weightKg: 77.0)])
     }
 
+    @Test func body_fat_is_the_days_last_scale_reading_even_after_a_later_weigh_in_without_one() {
+        // The Withings scale writes 77.4 kg at 17.6% at 06:00. Lose It copies
+        // the weight into Health at 06:05 with no body fat.
+        let scale = Self.at(day: 21, hour: 6)
+        let daily = WeightSync.daily(
+            [
+                WeightSample(date: scale, kilograms: 77.4, bodyFatPercent: 17.64),
+                WeightSample(date: scale.addingTimeInterval(300), kilograms: 77.4),
+                WeightSample(date: Self.at(day: 20, hour: 6), kilograms: 77.6, bodyFatPercent: 75),
+            ], calendar: Self.newYork)
+        #expect(
+            daily == [
+                DailyWeight(date: "2026-11-20", weightKg: 77.6),
+                DailyWeight(date: "2026-11-21", weightKg: 77.4, bodyFatPercent: 17.6),
+            ])
+    }
+
+    @Test func a_day_without_body_fat_encodes_no_key() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let bytes = try encoder.encode(DailyWeight(date: "2026-11-21", weightKg: 77.1))
+        #expect(String(decoding: bytes, as: UTF8.self) == #"{"date":"2026-11-21","weightKg":77.1}"#)
+    }
+
     @Test func nothing_is_sent_without_a_session_from_a_household_phone_or_without_weigh_ins() async {
         let unpaired = await Self.rig([WeightSample(date: Self.at(day: 21, hour: 7), kilograms: 77.1)], paired: false)
         #expect(await unpaired.sync.run() == .notSignedIn)

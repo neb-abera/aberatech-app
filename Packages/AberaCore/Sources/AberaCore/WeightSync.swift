@@ -4,21 +4,29 @@ import Foundation
 public struct WeightSample: Equatable, Sendable {
     public let date: Date
     public let kilograms: Double
+    /// Body fat in percent, from a scale that writes it with the weight,
+    /// such as the Withings Body Comp (2026-12-12). Nil for a typed weigh-in.
+    public let bodyFatPercent: Double?
 
-    public init(date: Date, kilograms: Double) {
+    public init(date: Date, kilograms: Double, bodyFatPercent: Double? = nil) {
         self.date = date
         self.kilograms = kilograms
+        self.bodyFatPercent = bodyFatPercent
     }
 }
 
 /// One day's weigh-in, as abera.tech keeps them: the day in the phone's zone.
+/// A day without body fat encodes no key, so its bytes match an upload
+/// made before body fat was sent.
 public struct DailyWeight: Codable, Equatable, Sendable {
     public let date: String
     public let weightKg: Double
+    public let bodyFatPercent: Double?
 
-    public init(date: String, weightKg: Double) {
+    public init(date: String, weightKg: Double, bodyFatPercent: Double? = nil) {
         self.date = date
         self.weightKg = weightKg
+        self.bodyFatPercent = bodyFatPercent
     }
 }
 
@@ -145,16 +153,27 @@ public actor WeightSync {
     }
 
     /// One weigh-in a day, the last of the day in the calendar's zone, oldest
-    /// first. A sample abera.tech would refuse is left out, so one bad
-    /// reading does not stop the rest.
+    /// first. Body fat is the day's last reading that has one: Lose It may
+    /// copy the scale's weight into Health later, without the body fat. A
+    /// sample abera.tech would refuse is left out, so one bad reading does
+    /// not stop the rest.
     static func daily(_ samples: [WeightSample], calendar: Calendar) -> [DailyWeight] {
         var last: [String: WeightSample] = [:]
+        var fat: [String: WeightSample] = [:]
         for sample in samples where sample.kilograms > 30 && sample.kilograms <= 250 {
             let day = dayString(sample.date, calendar: calendar)
-            if let held = last[day], held.date >= sample.date { continue }
-            last[day] = sample
+            if last[day].map({ $0.date < sample.date }) ?? true { last[day] = sample }
+            if let percent = sample.bodyFatPercent, percent >= 2, percent <= 60,
+                fat[day].map({ $0.date < sample.date }) ?? true
+            {
+                fat[day] = sample
+            }
         }
-        return last.keys.sorted().map { DailyWeight(date: $0, weightKg: (last[$0]!.kilograms * 1000).rounded() / 1000) }
+        return last.keys.sorted().map { day in
+            DailyWeight(
+                date: day, weightKg: (last[day]!.kilograms * 1000).rounded() / 1000,
+                bodyFatPercent: fat[day]?.bodyFatPercent.map { ($0 * 10).rounded() / 10 })
+        }
     }
 
     static func dayString(_ date: Date, calendar: Calendar) -> String {
