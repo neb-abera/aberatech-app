@@ -44,6 +44,7 @@ gates:
 	scripts/check-required-contexts.sh
 	scripts/check-prose.sh --self-test
 	scripts/check-prose.sh
+	scripts/ui-test-outcomes.py --self-test
 
 check: lint coverage gates
 
