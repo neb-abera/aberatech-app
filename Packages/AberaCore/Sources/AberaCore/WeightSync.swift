@@ -100,10 +100,25 @@ public actor WeightSync {
         }
     }
 
+    /// Sends, then tells abera.tech what a run that uploaded nothing found.
+    /// An upload is its own report. Until 2026-12-09 a run that sent nothing
+    /// left no trace on the server: the phone sent nothing after
+    /// 21 November, and nobody saw it for 18 days.
     @discardableResult
     public func run() async -> Outcome {
         guard let session = try? await credentials.load() else { return .notSignedIn }
         guard session.role == .owner else { return .notOwner }
+        let outcome = await send(session)
+        switch outcome {
+        case .sent, .notSignedIn, .notOwner, .failed(.unauthorized), .failed(.forbidden):
+            break
+        default:
+            try? await AberaClient(session: session, transport: transport).reportHealth(outcome.message)
+        }
+        return outcome
+    }
+
+    private func send(_ session: Session) async -> Outcome {
         let since = calendar.date(byAdding: .day, value: -Self.days, to: calendar.startOfDay(for: now())) ?? now()
         let samples: [WeightSample]
         do {

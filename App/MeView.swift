@@ -24,7 +24,7 @@ struct MeView: View {
                         Text("Apple Health")
                     } footer: {
                         Text(
-                            "Lose It writes your weigh-ins to Apple Health. This phone sends the last 30 days to abera.tech/fitness each time the app opens and when a new one is added."
+                            "Lose It writes your weigh-ins to Apple Health. This phone sends the last 30 days to abera.tech/fitness each time the app opens, when a new one is added, and about twice a day in the background. Background App Refresh must be on for aberaTech."
                         )
                     }
                 }
