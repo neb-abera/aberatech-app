@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // a new weigh-in, and HealthKit delivers it only to a query set up
         // before launch finishes.
         AppModel.observeWeights()
+        WeightRefresh.register()
         return true
     }
 }

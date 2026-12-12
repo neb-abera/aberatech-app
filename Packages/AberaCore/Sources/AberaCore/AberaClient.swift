@@ -88,6 +88,13 @@ public struct AberaClient: Sendable {
         return try decode(await send("POST", "health/weights", body: Body(weights: weights)))
     }
 
+    /// Tells abera.tech what a run that uploaded nothing found, so its Data
+    /// tab can say when the phone last reported.
+    public func reportHealth(_ outcome: String) async throws(APIError) {
+        struct Body: Encodable, Sendable { let outcome: String }
+        _ = try await send("POST", "health/status", body: Body(outcome: String(outcome.prefix(300))))
+    }
+
     /// Ends this phone's session on abera.tech.
     public func signOut() async throws(APIError) {
         _ = try await send("DELETE", "session", body: nil)
