@@ -56,6 +56,8 @@ public actor FakeAberaServer: HTTPTransport {
     public var wishItems: [WishItem]
     public var fitnessSummary: FitnessSummary
     public private(set) var weights: [String: Double] = [:]
+    /// What the phone reported for runs that uploaded nothing.
+    public private(set) var healthReports: [String] = []
     public private(set) var calls: [String] = []
     public var offline = false
     public var latency: Duration = .zero
@@ -148,6 +150,14 @@ public actor FakeAberaServer: HTTPTransport {
                 saved += 1
             }
             return respond(request, 200, WeightUploadResult(saved: saved, unchanged: upload.weights.count - saved))
+        case ("POST", "health/status"):
+            guard role == .owner else { return respond(request, 403) }
+            struct Report: Decodable { let outcome: String }
+            guard let report = decode(Report.self, request), !report.outcome.isEmpty else {
+                return respond(request, 400)
+            }
+            healthReports.append(report.outcome)
+            return respond(request, 204)
         case ("DELETE", "session"):
             token = ""
             return respond(request, 204)

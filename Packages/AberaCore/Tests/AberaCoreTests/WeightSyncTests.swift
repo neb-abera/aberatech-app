@@ -63,7 +63,9 @@ struct WeightSyncTests {
         _ = await rig.sync.run()
 
         #expect(await rig.sync.run() == .alreadySent)
-        #expect(await rig.server.calls.count == 1)
+        // Nothing uploaded, and abera.tech still hears the phone is alive.
+        #expect(await rig.server.calls == ["POST /api/app/health/weights", "POST /api/app/health/status"])
+        #expect(await rig.server.healthReports == ["Up to date with abera.tech."])
 
         await rig.health.add(WeightSample(date: Self.at(day: 21, hour: 7), kilograms: 77.111))
         #expect(await rig.sync.run() == .sent(WeightUploadResult(saved: 1, unchanged: 1)))
@@ -101,7 +103,8 @@ struct WeightSyncTests {
         let denied = await Self.rig([WeightSample(date: Self.at(day: 21, hour: 7), kilograms: 77.1)])
         await denied.health.deny()
         #expect(await denied.sync.run() == .nothingToSend)
-        #expect(await denied.server.calls.isEmpty)
+        #expect(await denied.server.calls == ["POST /api/app/health/status"])
+        #expect(await denied.server.healthReports.first?.hasPrefix("No weigh-ins in Apple Health") == true)
     }
 
     @Test func a_read_apple_health_refuses_says_why_and_the_next_run_sends() async {
@@ -110,7 +113,9 @@ struct WeightSyncTests {
         let refused = await rig.sync.run()
         #expect(refused == .unreadable("Protected health data is inaccessible"))
         #expect(refused.message == "Apple Health could not be read: Protected health data is inaccessible")
-        #expect(await rig.server.calls.isEmpty)
+        #expect(
+            await rig.server.healthReports == ["Apple Health could not be read: Protected health data is inaccessible"])
+        #expect(await rig.server.weights.isEmpty)
 
         await rig.health.fail(nil)
         #expect(await rig.sync.run() == .sent(WeightUploadResult(saved: 1, unchanged: 0)))
@@ -127,5 +132,13 @@ struct WeightSyncTests {
         await rig.server.revoke()
         await rig.health.add(WeightSample(date: Self.at(day: 20, hour: 7), kilograms: 77.3))
         #expect(await rig.sync.run() == .failed(.unauthorized))
+        // A revoked token cannot report either, and does not try.
+        #expect(await rig.server.calls.last == "POST /api/app/health/weights")
+    }
+
+    @Test func an_upload_is_its_own_report() async {
+        let rig = await Self.rig([WeightSample(date: Self.at(day: 21, hour: 7), kilograms: 77.111)])
+        _ = await rig.sync.run()
+        #expect(await rig.server.healthReports.isEmpty)
     }
 }
