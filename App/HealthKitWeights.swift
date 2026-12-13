@@ -12,6 +12,8 @@ import HealthKit
 struct HealthKitWeights: WeightReading {
     static let store = HKHealthStore()
     static let bodyMass = HKQuantityType(.bodyMass)
+    /// Written by the Withings app with each weigh-in (2026-12-12).
+    static let bodyFat = HKQuantityType(.bodyFatPercentage)
 
     /// The demo also writes, to put a weigh-in in the simulator's Health.
     var writes = false
@@ -24,7 +26,7 @@ struct HealthKitWeights: WeightReading {
     /// second request after the first was allowed.
     func requestAccess() async {
         guard Self.available else { return }
-        await Self.requests.ask(toShare: writes ? [Self.bodyMass] : [], read: [Self.bodyMass])
+        await Self.requests.ask(toShare: writes ? [Self.bodyMass] : [], read: [Self.bodyMass, Self.bodyFat])
     }
 
     static let requests = AccessRequests()
@@ -54,9 +56,24 @@ struct HealthKitWeights: WeightReading {
         let query = HKSampleQueryDescriptor(
             predicates: [.quantitySample(type: Self.bodyMass, predicate: predicate)],
             sortDescriptors: [SortDescriptor(\.endDate)])
-        return try await query.result(for: Self.store).map {
-            WeightSample(date: $0.endDate, kilograms: $0.quantity.doubleValue(for: .gramUnit(with: .kilo)))
+        let fatQuery = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: Self.bodyFat, predicate: predicate)],
+            sortDescriptors: [SortDescriptor(\.endDate)])
+        // A refused body fat read returns nothing, and weigh-ins still go.
+        let fats = (try? await fatQuery.result(for: Self.store)) ?? []
+        return try await query.result(for: Self.store).map { weight in
+            WeightSample(
+                date: weight.endDate, kilograms: weight.quantity.doubleValue(for: .gramUnit(with: .kilo)),
+                bodyFatPercent: Self.fat(at: weight.endDate, in: fats))
         }
+    }
+
+    /// The body fat the scale wrote with a weigh-in: the same moment, give
+    /// or take a minute.
+    static func fat(at date: Date, in fats: [HKQuantitySample]) -> Double? {
+        fats.filter { abs($0.endDate.timeIntervalSince(date)) <= 60 }
+            .min { abs($0.endDate.timeIntervalSince(date)) < abs($1.endDate.timeIntervalSince(date)) }
+            .map { $0.quantity.doubleValue(for: .percent()) * 100 }
     }
 
     /// A weigh-in in Health now, for the demo.
