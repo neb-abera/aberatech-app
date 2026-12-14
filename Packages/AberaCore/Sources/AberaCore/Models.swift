@@ -103,6 +103,38 @@ public struct RequestInput: Codable, Equatable, Sendable {
     }
 }
 
+/// What Neb sends to set a request's status. abera.tech writes it to the
+/// Tasks row as he would in Notion, and the hourly routine tells the
+/// requester of Done and Not doing.
+public struct StatusChange: Codable, Equatable, Sendable {
+    public var status: RequestItem.Status
+    /// Why it is not being done. Required for Not doing, sent for nothing else.
+    public var reason: String?
+
+    public init(status: RequestItem.Status, reason: String? = nil) {
+        self.status = status
+        self.reason = reason
+    }
+
+    public static let maxReason = 300
+
+    /// Trimmed, with the reason only for Not doing.
+    public var cleaned: StatusChange {
+        let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return StatusChange(status: status, reason: status == .notDoing && trimmed?.isEmpty == false ? trimmed : nil)
+    }
+
+    /// What is wrong with it, before it is sent; nil when it can go.
+    public var problem: String? {
+        guard status == .notDoing else { return nil }
+        guard let reason = cleaned.reason else { return "Say why it is not being done. The requester is told." }
+        if reason.count > Self.maxReason { return "A reason holds at most \(Self.maxReason) characters." }
+        if reason.contains(where: \.isNewline) { return "A reason is one line." }
+        if reason.hasPrefix("Removed by") { return "A reason cannot start with \"Removed by\"." }
+        return nil
+    }
+}
+
 public struct WishItem: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var item: String

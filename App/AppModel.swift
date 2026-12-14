@@ -145,6 +145,27 @@ final class AppModel {
         }
     }
 
+    /// Neb sets a request's status. True when abera.tech stored it in
+    /// Tasks, so the sheet can close.
+    func setStatus(_ id: String, _ change: StatusChange) async -> Bool {
+        if let problem = change.problem {
+            error = problem
+            return false
+        }
+        guard isOwner, let client = client() else { return false }
+        busy = true
+        defer { busy = false }
+        do {
+            let item = try await client.setRequestStatus(id: id, change)
+            if let index = requests.firstIndex(where: { $0.id == id }) { requests[index] = item }
+            error = nil
+            return true
+        } catch {
+            await handle(error)
+            return false
+        }
+    }
+
     /// Off her list at once. abera.tech archives it in Notion with the reason
     /// "Removed by" her name, and never deletes it.
     func remove(_ id: String) async {

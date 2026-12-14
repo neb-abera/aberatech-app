@@ -71,6 +71,11 @@ public struct AberaClient: Sendable {
         try decode(await send("PUT", "requests/\(id)", body: input.cleaned))
     }
 
+    /// The owner sets a request's status. 403 for anyone else.
+    public func setRequestStatus(id: String, _ change: StatusChange) async throws(APIError) -> RequestItem {
+        try decode(await send("POST", "requests/\(id)/status", body: change.cleaned))
+    }
+
     public func removeRequest(id: String) async throws(APIError) {
         _ = try await send("POST", "requests/\(id)/remove", body: nil)
     }
