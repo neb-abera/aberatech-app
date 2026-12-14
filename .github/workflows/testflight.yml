@@ -75,6 +75,14 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: scripts/release.sh upload
 
+      - name: give every build to the account holder in TestFlight
+        if: github.event_name != 'pull_request'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node scripts/asc-testflight.mjs ensure tech.abera.app Internal
+
       - name: revoke the development certificate this run made
         if: always() && github.event_name != 'pull_request'
         env:
