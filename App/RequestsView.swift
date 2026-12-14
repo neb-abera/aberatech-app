@@ -30,6 +30,14 @@ struct RequestsView: View {
                                 .swipeActions {
                                     Button("Remove", role: .destructive) { Task { await model.remove(item.id) } }
                                 }
+                                .swipeActions(edge: .leading) {
+                                    if model.isOwner {
+                                        Button("Done", systemImage: "checkmark") {
+                                            Task { _ = await model.setStatus(item.id, StatusChange(status: .done)) }
+                                        }
+                                        .tint(.green)
+                                    }
+                                }
                         }
                     }
                 }
@@ -123,6 +131,7 @@ struct RequestEditor: View {
     @State private var hasDue: Bool
     @State private var due: Date
     @State private var link: String
+    @State private var reason: String = ""
 
     init(model: AppModel, item: RequestItem?) {
         self.model = model
@@ -142,6 +151,41 @@ struct RequestEditor: View {
             title: title, details: details, due: hasDue ? RequestDates.wire.string(from: due) : nil, link: link)
     }
 
+    /// Neb's controls: one button for each status the request is not in.
+    /// Not doing takes the reason the requester is sent.
+    @ViewBuilder
+    private func statusButtons(_ item: RequestItem) -> some View {
+        Section {
+            ForEach([RequestItem.Status.received, .inProgress, .done].filter { $0 != item.status }, id: \.self) {
+                status in
+                Button(status == .received && !item.status.isOpen ? "Reopen" : "Mark \(status.label)") {
+                    change(item, StatusChange(status: status))
+                }
+                .disabled(model.busy)
+                .accessibilityIdentifier("status-\(status.rawValue)")
+            }
+            if item.status != .notDoing {
+                TextField("Why not (the requester is told)", text: $reason, axis: .vertical)
+                    .accessibilityIdentifier("status-reason")
+                Button("Mark Not doing", role: .destructive) {
+                    change(item, StatusChange(status: .notDoing, reason: reason))
+                }
+                .disabled(model.busy || reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("status-not-doing")
+            }
+        } header: {
+            Text("Status")
+        } footer: {
+            Text("Saved to Notion Tasks. The requester is emailed within the hour when it is Done or Not doing.")
+        }
+    }
+
+    private func change(_ item: RequestItem, _ change: StatusChange) {
+        Task {
+            if await model.setStatus(item.id, change) { dismiss() }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -151,6 +195,7 @@ struct RequestEditor: View {
                         if let reason = item.reason { Text(reason) }
                         if item.fromEmail { Label("Sent by email", systemImage: "envelope") }
                     }
+                    if model.isOwner { statusButtons(item) }
                 }
                 Section {
                     TextField("What needs doing", text: $title, axis: .vertical)

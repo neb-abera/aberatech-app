@@ -141,6 +141,63 @@ final class AppUITests: XCTestCase {
         XCTAssertFalse(app.buttons["remove-request"].exists)
     }
 
+    // MARK: Status, for Neb
+
+    func testNebMarksARequestDoneAndItMovesToFinished() {
+        let app = launch("-demo-owner")
+        let rake = request(app, "Rake the leaves to the tree box")
+        XCTAssertTrue(rake.waitForExistence(timeout: 15))
+        rake.tap()
+        let done = app.buttons["status-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
+        done.tap()
+        XCTAssertTrue(poll(10) { rake.exists && rake.label.contains("Done") }, app.debugDescription)
+    }
+
+    func testNebSwipesARequestDoneInOneTap() {
+        let app = launch("-demo-owner")
+        let faucet = request(app, "Fix the bathroom faucet")
+        XCTAssertTrue(faucet.waitForExistence(timeout: 15))
+        faucet.swipeRight()
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
+        done.tap()
+        XCTAssertTrue(poll(10) { faucet.label.contains("Done") }, faucet.label)
+    }
+
+    func testNebDeclinesWithAReasonAndReopens() {
+        let app = launch("-demo-owner")
+        let faucet = request(app, "Fix the bathroom faucet")
+        XCTAssertTrue(faucet.waitForExistence(timeout: 15))
+        faucet.tap()
+        let notDoing = app.buttons["status-not-doing"]
+        XCTAssertTrue(notDoing.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(notDoing.isEnabled, "Not doing needs a reason first")
+        let reason = app.textFields["status-reason"]
+        reason.tap()
+        reason.typeText("Hiring a plumber")
+        notDoing.tap()
+        XCTAssertTrue(
+            poll(10) { faucet.label.contains("Not doing") && faucet.label.contains("Hiring a plumber") }, faucet.label)
+
+        faucet.tap()
+        let reopen = app.buttons["status-received"]
+        XCTAssertTrue(reopen.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(reopen.label, "Reopen")
+        reopen.tap()
+        XCTAssertTrue(poll(10) { faucet.label.contains("Received") }, faucet.label)
+    }
+
+    func testHebHasNoStatusButtons() {
+        let app = launch()
+        let rake = request(app, "Rake the leaves to the tree box")
+        XCTAssertTrue(rake.waitForExistence(timeout: 15))
+        rake.tap()
+        XCTAssertTrue(app.buttons["save-request"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["status-done"].exists)
+        XCTAssertFalse(app.buttons["status-not-doing"].exists)
+    }
+
     // MARK: Fitness and wish list
 
     func testFitnessShowsEachGoalWithItsForecastAndTheWeight() {

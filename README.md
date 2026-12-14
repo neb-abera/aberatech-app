@@ -16,6 +16,10 @@ time. Neb owns it. A household member signs in with their own Google account.
   30 days. + adds one with a title, details, a due date and a link. Tapping
   an open one changes it. Remove takes it off the list in one tap, and Neb's
   task list keeps it, marked removed by them.
+- **Status** (owner). Neb sees the household member's requests and sets
+  each one's status: In progress, Done, Reopen, or declined with a reason.
+  A swipe right marks an open one Done. The status goes to the Tasks row,
+  and the hourly email routine tells the requester when it is finished.
 - **Fitness.** Neb's goals from his workbook: where each stands today, the
   goal, and the forecast at the due date with its chance. His weight over
   the last 120 days. Read-only.

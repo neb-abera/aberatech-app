@@ -48,6 +48,51 @@ struct ClientTests {
         }
     }
 
+    @Test func the_owner_moves_a_request_through_each_status() async throws {
+        let server = FakeAberaServer(
+            token: "abt_token", name: "Neb", role: .owner, requests: [RequestItem(id: "r1", title: "Rake the leaves")])
+        let owner = AberaClient(
+            session: Session(server: Session.production, token: "abt_token", name: "Neb", role: .owner),
+            transport: server)
+
+        #expect(try await owner.setRequestStatus(id: "r1", StatusChange(status: .inProgress)).status == .inProgress)
+        let done = try await owner.setRequestStatus(id: "r1", StatusChange(status: .done, reason: "ignored"))
+        #expect(done.status == .done)
+        #expect(done.reason == nil)
+        #expect(!done.editable)
+        let declined = try await owner.setRequestStatus(
+            id: "r1", StatusChange(status: .notDoing, reason: " Hiring it out "))
+        #expect(declined.reason == "Hiring it out")
+        let reopened = try await owner.setRequestStatus(id: "r1", StatusChange(status: .received))
+        #expect(reopened.status == .received && reopened.reason == nil && reopened.editable)
+        #expect(await server.calls.allSatisfy { $0 == "POST /api/app/requests/r1/status" })
+    }
+
+    @Test func only_the_owner_sets_a_status() async {
+        let server = FakeAberaServer(token: "abt_token", requests: [RequestItem(id: "r1", title: "Rake the leaves")])
+        await #expect(throws: APIError.forbidden) {
+            try await Self.client(server).setRequestStatus(id: "r1", StatusChange(status: .done))
+        }
+        #expect(await server.requestItems.first?.status == .received)
+    }
+
+    @Test func a_status_change_is_sent_as_abera_tech_reads_it() throws {
+        let declined = try JSONEncoder().encode(StatusChange(status: .notDoing, reason: " Hiring it out ").cleaned)
+        let json = try #require(JSONSerialization.jsonObject(with: declined) as? [String: String])
+        #expect(json == ["status": "not-doing", "reason": "Hiring it out"])
+        let started = try JSONEncoder().encode(StatusChange(status: .inProgress, reason: "x").cleaned)
+        #expect(String(decoding: started, as: UTF8.self) == #"{"status":"in-progress"}"#)
+    }
+
+    @Test func not_doing_needs_a_one_line_reason() {
+        #expect(StatusChange(status: .notDoing, reason: "  ").problem != nil)
+        #expect(StatusChange(status: .notDoing, reason: "Two\nlines").problem == "A reason is one line.")
+        #expect(StatusChange(status: .notDoing, reason: "Removed by Neb").problem != nil)
+        #expect(StatusChange(status: .notDoing, reason: String(repeating: "a", count: 301)).problem != nil)
+        #expect(StatusChange(status: .notDoing, reason: "Hiring it out").problem == nil)
+        #expect(StatusChange(status: .done).problem == nil)
+    }
+
     @Test func a_request_with_no_title_or_a_bad_link_is_stopped_before_it_is_sent() {
         #expect(RequestInput(title: "   ").problem == "Add a title.")
         #expect(

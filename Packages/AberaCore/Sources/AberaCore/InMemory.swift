@@ -172,7 +172,7 @@ public actor FakeAberaServer: HTTPTransport {
             break
         }
 
-        // requests/{id} and requests/{id}/remove
+        // requests/{id}, requests/{id}/status, and requests/{id}/remove
         if parts.count >= 4, parts[2] == "requests", let index = requestItems.firstIndex(where: { $0.id == parts[3] }) {
             if method == "PUT", parts.count == 4 {
                 guard requestItems[index].editable else {
@@ -185,6 +185,15 @@ public actor FakeAberaServer: HTTPTransport {
                 requestItems[index].details = input.details
                 requestItems[index].due = input.due
                 requestItems[index].link = input.link
+                return respond(request, 200, requestItems[index])
+            }
+            if method == "POST", parts.count == 5, parts[4] == "status" {
+                guard role == .owner else { return respond(request, 403) }
+                guard let change = decode(StatusChange.self, request) else { return respond(request, 400) }
+                if let problem = change.problem { return respond(request, 400, ["errors": ["status": [problem]]]) }
+                requestItems[index].status = change.status
+                requestItems[index].reason = change.cleaned.reason
+                requestItems[index].editable = change.status.isOpen
                 return respond(request, 200, requestItems[index])
             }
             if method == "POST", parts.count == 5, parts[4] == "remove" {
