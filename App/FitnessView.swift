@@ -24,7 +24,7 @@ struct FitnessView: View {
                 } else if let error = model.fitnessError {
                     // Build 56 said Loading forever when the load failed.
                     ContentUnavailableView {
-                        Label("Fitness did not load", systemImage: "exclamationmark.triangle")
+                        Label("Not loaded", systemImage: "exclamationmark.triangle")
                     } description: {
                         Text(error).accessibilityIdentifier("fitness-error")
                     } actions: {
@@ -57,11 +57,23 @@ struct FitnessView: View {
                     y: .value("Pounds", point.pounds))
             }
             .chartYScale(domain: .automatic(includesZero: false))
+            // Room at each end, so the first and last day's labels show whole.
+            .chartXScale(range: .plotDimension(padding: 24))
             // Fewer, shorter labels at large text, so none is cut off (build 56).
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: size.isAccessibilitySize ? 2 : 4)) { _ in
-                    AxisGridLine()
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day(), collisionResolution: .greedy)
+                // Over a short span the automatic marks fall between days and
+                // repeat a date ("Nov 19, Nov 19, Nov 20"), so the marks are
+                // the weigh-in days themselves.
+                if let days = shortSpan(points) {
+                    AxisMarks(values: days) { _ in
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.month(.abbreviated).day(), anchor: .top)
+                    }
+                } else {
+                    AxisMarks(values: .automatic(desiredCount: size.isAccessibilitySize ? 2 : 4)) { _ in
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.month(.abbreviated).day(), collisionResolution: .greedy)
+                    }
                 }
             }
             .chartYAxis {
@@ -72,6 +84,15 @@ struct FitnessView: View {
             }
             .frame(height: size.isAccessibilitySize ? 260 : 160)
         }
+    }
+
+    /// The weigh-in days, when they span under a week and are few enough to label.
+    private func shortSpan(_ points: [FitnessSummary.WeighIn]) -> [Date]? {
+        let days = points.compactMap { DayText.wire.date(from: $0.date) }
+        guard let first = days.first, let last = days.last, days.count <= (size.isAccessibilitySize ? 2 : 4),
+            last.timeIntervalSince(first) < 7 * 86_400
+        else { return nil }
+        return days
     }
 
     private func row(_ goal: FitnessSummary.Goal, dueOn: String?) -> some View {

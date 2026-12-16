@@ -269,6 +269,55 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(faucet.label.contains("In progress"), faucet.label)
     }
 
+    func testDetailsAndADueDateAreSavedWithANewRequest() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["add-request"].waitForExistence(timeout: 15))
+        app.buttons["add-request"].tap()
+        let title = app.textFields["request-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("Buy leaf bags")
+        let details =
+            app.textViews["request-details"].exists
+            ? app.textViews["request-details"] : app.textFields["request-details"]
+        details.tap()
+        details.typeText("The 30 gallon ones")
+        // On the switch itself: a tap on the row's label does not flip it.
+        app.switches["request-has-due"].coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let picker = app.datePickers.firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["save-request"].tap()
+        let added = request(app, "Buy leaf bags")
+        XCTAssertTrue(added.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(added.label.contains("Due "), added.label)
+        added.tap()
+        XCTAssertTrue(app.buttons["save-request"].waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(NSPredicate(format: "value == 'The 30 gallon ones'")).firstMatch
+                .exists, app.debugDescription)
+    }
+
+    func testNebMarksARequestInProgress() {
+        let app = launch("-demo-owner")
+        let rake = request(app, "Rake the leaves to the tree box")
+        XCTAssertTrue(rake.waitForExistence(timeout: 15))
+        rake.tap()
+        let progress = app.buttons["status-in-progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 5), app.debugDescription)
+        progress.tap()
+        XCTAssertTrue(poll(10) { rake.label.contains("In progress") }, rake.label)
+    }
+
+    func testWhereToBuyOpensTheStorePage() {
+        let app = launch()
+        open("Wish list", in: app)
+        let link = app.buttons["Where to buy"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 10), app.debugDescription)
+        link.tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20))
+    }
+
     func testAComplaintAboutTheTitleGoesOnceItIsTyped() {
         let app = launch()
         XCTAssertTrue(app.buttons["add-request"].waitForExistence(timeout: 15))
@@ -289,6 +338,11 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["fitness-retry"].exists, app.debugDescription)
         XCTAssertFalse(app.staticTexts["Loading"].exists)
+        // Try again and a pull both ask again, and say so again while it still fails.
+        app.buttons["fitness-retry"].tap()
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
+        app.collectionViews.firstMatch.swipeDown()
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testAWishListThatFailsToLoadDoesNotCallItselfEmpty() {
@@ -298,6 +352,10 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["wishlist-retry"].exists, app.debugDescription)
         XCTAssertFalse(app.staticTexts["Nothing wanted right now"].exists)
+        app.buttons["wishlist-retry"].tap()
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
+        app.collectionViews.firstMatch.swipeDown()
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     /// Every date shows its year, each forecast its own date, and a date

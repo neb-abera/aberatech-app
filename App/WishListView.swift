@@ -12,7 +12,7 @@ struct WishListView: View {
                     if model.wishList.isEmpty {
                         // Build 56 showed "Nothing wanted" when the load failed.
                         ContentUnavailableView {
-                            Label("The wish list did not load", systemImage: "exclamationmark.triangle")
+                            Label("Not loaded", systemImage: "exclamationmark.triangle")
                         } description: {
                             Text(error).accessibilityIdentifier("wishlist-error")
                         } actions: {

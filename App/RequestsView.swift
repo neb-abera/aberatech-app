@@ -102,9 +102,11 @@ struct RequestRow: View {
                     if item.overdue() {
                         Label("Overdue, due \(DayText.display(due))", systemImage: "exclamationmark.circle.fill")
                             .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("overdue")
                     } else {
                         Text("Due \(DayText.display(due))").foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if item.fromEmail {
@@ -123,10 +125,18 @@ struct RequestRow: View {
 struct UndoBar: View {
     let title: String
     let undo: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text("Removed \u{201C}\(title)\u{201D}").lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+        // Stacked at accessibility sizes, so "Removed" never breaks mid-word.
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Text("Removed \u{201C}\(title)\u{201D}")
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Button("Undo", action: undo).bold().accessibilityIdentifier("undo-remove")
         }
         .padding(.horizontal, 16)
@@ -209,6 +219,10 @@ struct RequestEditor: View {
     @ViewBuilder
     private func statusButtons(_ item: RequestItem) -> some View {
         Section {
+            // First in the section, above the buttons, so it is in view at every text size.
+            if let statusError {
+                Text(statusError).foregroundStyle(.red).accessibilityIdentifier("status-error")
+            }
             ForEach([RequestItem.Status.received, .inProgress, .done].filter { $0 != item.status }, id: \.self) {
                 status in
                 Button {
@@ -223,7 +237,7 @@ struct RequestEditor: View {
                 .accessibilityIdentifier("status-\(status.rawValue)")
             }
             if item.status != .notDoing {
-                TextField("Why not (the requester is told)", text: $reason, axis: .vertical)
+                TextField("Reason", text: $reason, axis: .vertical)
                     .accessibilityIdentifier("status-reason")
                 Button(role: .destructive) {
                     change(item, StatusChange(status: .notDoing, reason: reason))
@@ -233,9 +247,6 @@ struct RequestEditor: View {
                 .disabled(working || reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityValue(sendingStatus == .notDoing ? "Sending" : "")
                 .accessibilityIdentifier("status-not-doing")
-            }
-            if let statusError {
-                Text(statusError).foregroundStyle(.red).accessibilityIdentifier("status-error")
             }
         } header: {
             Text("Status")

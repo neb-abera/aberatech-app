@@ -61,7 +61,9 @@
         }
 
         static let wishList: [WishItem] = [
-            WishItem(id: "w1", item: "Running shoes", pick: "Nike Pegasus 42", price: 160, buyWindow: "Now"),
+            WishItem(
+                id: "w1", item: "Running shoes", pick: "Nike Pegasus 42", price: 160,
+                link: "https://www.example.com/pegasus", buyWindow: "Now"),
             WishItem(id: "w2", item: "AI camera", price: 299, buyWindow: "Q1 2027"),
             WishItem(
                 id: "w3", item: "Rowing seat pad", price: 30, buyWindow: "Before a deadline", deadline: "2026-11-12"),
