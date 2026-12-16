@@ -3,6 +3,10 @@ import Testing
 
 @testable import AberaCore
 
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
 /// The defects the full test pass of build 56 found (15 Dec 2026), each
 /// written as a test before its fix.
 struct BuildFiftySixTests {

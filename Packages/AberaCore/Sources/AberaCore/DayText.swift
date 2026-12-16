@@ -6,11 +6,9 @@ import Foundation
 public enum DayText {
     public static let wire: DateFormatter = formatter("yyyy-MM-dd")
     static let shown: DateFormatter = formatter("EEE d MMM yyyy")
-    static let stamped: DateFormatter = formatter("EEE d MMM yyyy HH:mm")
-
     /// "Tue 15 Dec 2026 21:14", in the zone given (the phone's by default).
     public static func stamp(_ date: Date, zone: TimeZone = .current) -> String {
-        let formatter = stamped.copy() as! DateFormatter
+        let formatter = formatter("EEE d MMM yyyy HH:mm")
         formatter.timeZone = zone
         return formatter.string(from: date)
     }

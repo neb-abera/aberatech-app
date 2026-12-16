@@ -166,9 +166,19 @@ final class AppModel {
         }
     }
 
-    /// The swipe's Done, which has no sheet: its error shows on the list.
+    /// The swipe's Done, which has no sheet. The row shows Done at once and
+    /// goes back, with the error on the list, if abera.tech refuses.
     func markDone(_ id: String) async {
-        requestsError = await setStatus(id, StatusChange(status: .done))
+        guard let index = requests.firstIndex(where: { $0.id == id }) else { return }
+        let before = requests[index]
+        requests[index].status = .done
+        requests[index].editable = false
+        if let failure = await setStatus(id, StatusChange(status: .done)) {
+            if let now = requests.firstIndex(where: { $0.id == id }) { requests[now] = before }
+            requestsError = failure
+        } else {
+            requestsError = nil
+        }
     }
 
     /// Off the list at once, with Undo. abera.tech is told once Undo has

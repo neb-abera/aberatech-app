@@ -253,6 +253,22 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["save-request"].isEnabled)
     }
 
+    /// The swipe's Done moves at once, and goes back with the reason on the
+    /// list when abera.tech does not take it.
+    func testASwipedDoneShowsAtOnceAndGoesBackWhenItFails() {
+        let app = launch("-demo-owner", "-demo-slow", "-demo-writes-time-out")
+        let faucet = request(app, "Fix the bathroom faucet")
+        XCTAssertTrue(faucet.waitForExistence(timeout: 20))
+        faucet.swipeRight()
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
+        done.tap()
+        XCTAssertTrue(poll(2) { faucet.label.contains("Done") }, faucet.label)
+        let error = app.staticTexts["requests-error"]
+        XCTAssertTrue(error.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(faucet.label.contains("In progress"), faucet.label)
+    }
+
     func testAComplaintAboutTheTitleGoesOnceItIsTyped() {
         let app = launch()
         XCTAssertTrue(app.buttons["add-request"].waitForExistence(timeout: 15))
