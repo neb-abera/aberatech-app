@@ -236,7 +236,7 @@ final class AppUITests: XCTestCase {
         let done = app.buttons["status-done"]
         XCTAssertTrue(done.waitForExistence(timeout: 10), app.debugDescription)
         done.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["sending"].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(poll(3) { (done.value as? String) == "Sending" }, done.debugDescription)
         let error = app.staticTexts["status-error"]
         XCTAssertTrue(error.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(error.label.contains("did not answer within 20 seconds"), error.label)
@@ -319,9 +319,10 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(lifetime.label.contains("by Sun 14 Dec 2031"), lifetime.label)
 
         open("Wish list", in: app)
-        let passed = app.descendants(matching: .any)["deadline-passed"].firstMatch
+        // By its words: the row's own identifier covers the line's.
+        let passed = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'Deadline passed Thu 12 Nov 2026'")).firstMatch
         XCTAssertTrue(passed.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(passed.label.contains("Thu 12 Nov 2026"), passed.label)
     }
 
     /// Remove takes one swipe and one tap, and Undo brings it back. Left

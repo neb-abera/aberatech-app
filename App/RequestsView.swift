@@ -219,6 +219,7 @@ struct RequestEditor: View {
                         sending: sendingStatus == status)
                 }
                 .disabled(working)
+                .accessibilityValue(sendingStatus == status ? "Sending" : "")
                 .accessibilityIdentifier("status-\(status.rawValue)")
             }
             if item.status != .notDoing {
@@ -230,6 +231,7 @@ struct RequestEditor: View {
                     Sending(title: "Mark Not doing", sending: sendingStatus == .notDoing)
                 }
                 .disabled(working || reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityValue(sendingStatus == .notDoing ? "Sending" : "")
                 .accessibilityIdentifier("status-not-doing")
             }
             if let statusError {
@@ -347,7 +349,7 @@ struct Sending: View {
             Text(title)
             if sending {
                 Spacer()
-                ProgressView().accessibilityIdentifier("sending")
+                ProgressView()
             }
         }
     }

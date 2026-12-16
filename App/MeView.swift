@@ -20,6 +20,7 @@ struct MeView: View {
                             Sending(title: "Send weigh-ins now", sending: model.sendingWeights)
                         }
                         .disabled(model.sendingWeights)
+                        .accessibilityValue(model.sendingWeights ? "Sending" : "")
                         .accessibilityIdentifier("send-weights")
                         if let status = model.weightStatus {
                             Text(status).font(.footnote).accessibilityIdentifier("weight-status")
