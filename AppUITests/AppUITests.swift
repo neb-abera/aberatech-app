@@ -311,7 +311,8 @@ final class AppUITests: XCTestCase {
     func testWhereToBuyOpensTheStorePage() {
         let app = launch()
         open("Wish list", in: app)
-        let link = app.buttons["Where to buy"].firstMatch
+        // A Button on iOS 26, a Link on iOS 27 (2026-12-16).
+        let link = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Where to buy'")).firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 10), app.debugDescription)
         link.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
