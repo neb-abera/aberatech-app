@@ -222,6 +222,210 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["wish-AI camera"].exists)
     }
 
+    // MARK: Build 56 test pass (15 Dec 2026)
+
+    /// A status write that fails shows a spinner while it is sent, says why
+    /// in the sheet, in view, and leaves nothing behind for the next sheet.
+    /// Build 56 greyed every button for 18 s with no spinner, put the error
+    /// below the fold, and showed it again in a blank New request sheet.
+    func testAFailedStatusChangeSaysWhyInItsSheetAndNowhereElse() {
+        let app = launch("-demo-owner", "-demo-slow", "-demo-writes-time-out")
+        let faucet = request(app, "Fix the bathroom faucet")
+        XCTAssertTrue(faucet.waitForExistence(timeout: 20))
+        faucet.tap()
+        let done = app.buttons["status-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 10), app.debugDescription)
+        done.tap()
+        XCTAssertTrue(poll(3) { (done.value as? String) == "Sending" }, done.debugDescription)
+        let error = app.staticTexts["status-error"]
+        XCTAssertTrue(error.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(error.label.contains("did not answer within 20 seconds"), error.label)
+        XCTAssertTrue(error.isHittable, "the error is in view")
+        app.buttons["Cancel"].tap()
+
+        let add = app.buttons["add-request"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertTrue(add.isEnabled)
+        add.tap()
+        XCTAssertTrue(app.textFields["request-title"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["request-error"].exists, app.debugDescription)
+        XCTAssertFalse(app.staticTexts["status-error"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["save-request"].isEnabled)
+    }
+
+    /// The swipe's Done moves at once, and goes back with the reason on the
+    /// list when abera.tech does not take it.
+    func testASwipedDoneShowsAtOnceAndGoesBackWhenItFails() {
+        let app = launch("-demo-owner", "-demo-slow", "-demo-writes-time-out")
+        let faucet = request(app, "Fix the bathroom faucet")
+        XCTAssertTrue(faucet.waitForExistence(timeout: 20))
+        faucet.swipeRight()
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
+        done.tap()
+        XCTAssertTrue(poll(2) { faucet.label.contains("Done") }, faucet.label)
+        let error = app.staticTexts["requests-error"]
+        XCTAssertTrue(error.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(faucet.label.contains("In progress"), faucet.label)
+    }
+
+    func testDetailsAndADueDateAreSavedWithANewRequest() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["add-request"].waitForExistence(timeout: 15))
+        app.buttons["add-request"].tap()
+        let title = app.textFields["request-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("Buy leaf bags")
+        let details =
+            app.textViews["request-details"].exists
+            ? app.textViews["request-details"] : app.textFields["request-details"]
+        details.tap()
+        details.typeText("The 30 gallon ones")
+        // On the switch itself: a tap on the row's label does not flip it.
+        app.switches["request-has-due"].coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let picker = app.datePickers.firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["save-request"].tap()
+        let added = request(app, "Buy leaf bags")
+        XCTAssertTrue(added.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(added.label.contains("Due "), added.label)
+        added.tap()
+        XCTAssertTrue(app.buttons["save-request"].waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(NSPredicate(format: "value == 'The 30 gallon ones'")).firstMatch
+                .exists, app.debugDescription)
+    }
+
+    func testNebMarksARequestInProgress() {
+        let app = launch("-demo-owner")
+        let rake = request(app, "Rake the leaves to the tree box")
+        XCTAssertTrue(rake.waitForExistence(timeout: 15))
+        rake.tap()
+        let progress = app.buttons["status-in-progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 5), app.debugDescription)
+        progress.tap()
+        XCTAssertTrue(poll(10) { rake.label.contains("In progress") }, rake.label)
+    }
+
+    func testWhereToBuyOpensTheStorePage() {
+        let app = launch()
+        open("Wish list", in: app)
+        // A Button on iOS 26, a Link on iOS 27 (2026-12-16). Asked by type and
+        // name: a label search over the whole tree took 20 s on the iOS 27 runner.
+        let asLink = app.links["Where to buy"].firstMatch
+        let asButton = app.buttons["Where to buy"].firstMatch
+        XCTAssertTrue(poll(10) { asLink.exists || asButton.exists }, app.debugDescription)
+        let link = asLink.exists ? asLink : asButton
+        link.tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20))
+    }
+
+    func testAComplaintAboutTheTitleGoesOnceItIsTyped() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["add-request"].waitForExistence(timeout: 15))
+        app.buttons["add-request"].tap()
+        XCTAssertTrue(app.buttons["save-request"].waitForExistence(timeout: 5))
+        app.buttons["save-request"].tap()
+        XCTAssertTrue(app.staticTexts["Add a title."].waitForExistence(timeout: 5))
+        let title = app.textFields["request-title"]
+        title.tap()
+        title.typeText("Buy leaf bags")
+        XCTAssertTrue(poll(5) { !app.staticTexts["Add a title."].exists }, app.debugDescription)
+    }
+
+    func testFitnessThatFailsToLoadSaysSoAndTriesAgain() {
+        let app = launch("-demo-reads-fail")
+        open("Fitness", in: app)
+        let error = app.descendants(matching: .any)["fitness-error"].firstMatch
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["fitness-retry"].exists, app.debugDescription)
+        XCTAssertFalse(app.staticTexts["Loading"].exists)
+        // Try again and a pull both ask again, and say so again while it still fails.
+        app.buttons["fitness-retry"].tap()
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
+        app.collectionViews.firstMatch.swipeDown()
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testAWishListThatFailsToLoadDoesNotCallItselfEmpty() {
+        let app = launch("-demo-reads-fail")
+        open("Wish list", in: app)
+        let error = app.descendants(matching: .any)["wishlist-error"].firstMatch
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["wishlist-retry"].exists, app.debugDescription)
+        XCTAssertFalse(app.staticTexts["Nothing wanted right now"].exists)
+        app.buttons["wishlist-retry"].tap()
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
+        app.collectionViews.firstMatch.swipeDown()
+        XCTAssertTrue(error.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    /// Every date shows its year, each forecast its own date, and a date
+    /// that has passed says so.
+    func testEveryDateCarriesItsYearAndAPassedOneSaysSo() {
+        let app = launch()
+        let rake = request(app, "Rake the leaves to the tree box")
+        XCTAssertTrue(rake.waitForExistence(timeout: 15))
+        XCTAssertTrue(rake.label.contains("Overdue, due Sun 29 Nov 2026"), rake.label)
+        let faucet = request(app, "Fix the bathroom faucet")
+        XCTAssertFalse(faucet.label.contains("Overdue"), faucet.label)
+
+        open("Fitness", in: app)
+        let bench = app.descendants(matching: .any)["goal-Bench Press"].firstMatch
+        XCTAssertTrue(bench.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(bench.label.contains("by Sun 31 Dec 2028"), bench.label)
+        let lifetime = app.descendants(matching: .any)["goal-3200 m"].firstMatch
+        XCTAssertTrue(lifetime.exists, app.debugDescription)
+        XCTAssertTrue(lifetime.label.contains("by Sun 14 Dec 2031"), lifetime.label)
+
+        open("Wish list", in: app)
+        // By its words: the row's own identifier covers the line's.
+        let passed = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'Deadline passed Thu 12 Nov 2026'")).firstMatch
+        XCTAssertTrue(passed.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    /// Remove takes one swipe and one tap, and Undo brings it back. Left
+    /// alone, the removal reaches abera.tech and stays after a refresh.
+    func testARemovedRequestComesBackWithUndoAndOtherwiseStaysGone() {
+        let app = launch()
+        let faucet = request(app, "Fix the bathroom faucet")
+        XCTAssertTrue(faucet.waitForExistence(timeout: 15))
+        faucet.swipeLeft()
+        let remove = app.buttons["Remove"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
+        remove.tap()
+        XCTAssertTrue(poll(5) { !faucet.exists }, app.debugDescription)
+        let undo = app.buttons["undo-remove"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 3), app.debugDescription)
+        undo.tap()
+        XCTAssertTrue(faucet.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(undo.exists)
+
+        faucet.swipeLeft()
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
+        remove.tap()
+        XCTAssertTrue(poll(12) { !undo.exists }, "Undo leaves after its time")
+        app.collectionViews.firstMatch.swipeDown()
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        XCTAssertFalse(faucet.exists, app.debugDescription)
+    }
+
+    func testNebIsNotToldARemovedRequestIsMarkedRemovedByHim() {
+        let app = launch("-demo-owner")
+        let rake = request(app, "Rake the leaves to the tree box")
+        XCTAssertTrue(rake.waitForExistence(timeout: 15))
+        rake.tap()
+        let remove = app.buttons["remove-request"]
+        for _ in 0..<4 where !(remove.exists && remove.isHittable) { app.swipeUp() }
+        XCTAssertTrue(remove.exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["It leaves the list, with Undo. Notion Tasks keeps it as Archived."].exists)
+        XCTAssertFalse(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'removed by you'")).firstMatch.exists)
+    }
+
     // MARK: Apple Health
 
     func testAHouseholdPhoneHasNoAppleHealthSection() {
@@ -317,6 +521,11 @@ final class AppUITests: XCTestCase {
             poll(10) {
                 status.label.hasPrefix("Sent to abera.tech: 1 new") || status.label == "Up to date with abera.tech."
             }, "\(status.label)\n\(app.debugDescription)")
+
+        // When the last upload went, so "Up to date" says how old it is.
+        let sentAt = app.staticTexts["weights-sent-at"]
+        XCTAssertTrue(sentAt.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(sentAt.label.hasPrefix("Last upload "), sentAt.label)
 
         send.tap()
         XCTAssertTrue(poll(10) { status.label == "Up to date with abera.tech." }, status.label)

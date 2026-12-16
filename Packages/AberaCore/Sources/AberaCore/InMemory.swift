@@ -62,6 +62,10 @@ public actor FakeAberaServer: HTTPTransport {
     public private(set) var bodyFat: [String: Double] = [:]
     public private(set) var calls: [String] = []
     public var offline = false
+    /// Every write times out, as build 56's status write did (15 Dec 2026).
+    public var writesTimeOut = false
+    /// Fitness and the wish list answer 502, as when Notion or the model is down.
+    public var readsFail = false
     public var latency: Duration = .zero
     /// The token the server accepts; empty when the session was ended.
     public var token: String
@@ -86,6 +90,8 @@ public actor FakeAberaServer: HTTPTransport {
 
     public func setOffline(_ offline: Bool) { self.offline = offline }
     public func setLatency(_ latency: Duration) { self.latency = latency }
+    public func setWritesTimeOut(_ on: Bool) { writesTimeOut = on }
+    public func setReadsFail(_ on: Bool) { readsFail = on }
     public func revoke() { token = "" }
     public func setStatus(_ id: String, _ status: RequestItem.Status, reason: String? = nil) {
         guard let index = requestItems.firstIndex(where: { $0.id == id }) else { return }
@@ -107,7 +113,11 @@ public actor FakeAberaServer: HTTPTransport {
         guard !offline else { throw URLError(.notConnectedToInternet) }
         let method = request.httpMethod ?? "GET"
         let path = request.url?.path ?? ""
+        if writesTimeOut, method != "GET", path != "/api/app/session" { throw URLError(.timedOut) }
         calls.append("\(method) \(path)")
+        if readsFail, method == "GET", path.hasSuffix("/fitness") || path.hasSuffix("/wishlist") {
+            return respond(request, 502)
+        }
 
         if method == "POST", path == "/api/app/session" {
             struct Body: Decodable { let code, verifier, device: String }

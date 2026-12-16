@@ -84,7 +84,7 @@ struct SignInView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(model.busy)
+            .disabled(model.signingIn)
             .accessibilityIdentifier("sign-in")
             if let error = model.signInError {
                 Text(error)

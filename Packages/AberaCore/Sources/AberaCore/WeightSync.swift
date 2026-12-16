@@ -55,6 +55,7 @@ public struct WeightUploadResult: Codable, Equatable, Sendable {
 public actor WeightSync {
     public static let days = 30
     static let sentDocument = "weights-sent.json"
+    static let sentAtDocument = "weights-sent-at.txt"
 
     let credentials: any CredentialStore
     let transport: any HTTPTransport
@@ -108,6 +109,14 @@ public actor WeightSync {
         }
     }
 
+    /// When abera.tech last took an upload from this phone; nil before the
+    /// first. The Me tab shows it, since "Up to date" alone did not say
+    /// how old the last upload was (build 56, 15 Dec 2026).
+    public func lastSent() async -> Date? {
+        guard let data = try? await documents.load(Self.sentAtDocument) else { return nil }
+        return ISO8601DateFormatter().date(from: String(decoding: data, as: UTF8.self))
+    }
+
     /// Sends, then tells abera.tech what a run that uploaded nothing found.
     /// An upload is its own report. Until 2026-12-09 a run that sent nothing
     /// left no trace on the server: the phone sent nothing after
@@ -146,6 +155,8 @@ public actor WeightSync {
         do {
             let result = try await AberaClient(session: session, transport: transport).uploadWeights(weights)
             if let body { try? await documents.save(body, as: Self.sentDocument) }
+            let stamp = ISO8601DateFormatter().string(from: now())
+            try? await documents.save(Data(stamp.utf8), as: Self.sentAtDocument)
             return .sent(result)
         } catch {
             return .failed(error)

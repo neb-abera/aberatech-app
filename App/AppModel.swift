@@ -9,15 +9,32 @@ import UIKit
 final class AppModel {
     private(set) var session: Session?
     private(set) var started = false
-    private(set) var busy = false
+    /// Sign-in is under way. Only the sign-in screen reads it.
+    private(set) var signingIn = false
     private(set) var requests: [RequestItem] = []
     private(set) var wishList: [WishItem] = []
+    /// The wish list has loaded at least once, so an empty list means empty.
+    private(set) var wishListLoaded = false
     private(set) var fitness: FitnessSummary?
     private(set) var signInError: String?
-    /// The last thing that went wrong, for the screen that asked.
-    private(set) var error: String?
+    /// What went wrong on each screen, for that screen alone. Build 56
+    /// shared one error and one busy flag across every tab and sheet: a
+    /// failed status tap greyed every button for 18 s and its error then
+    /// showed in the next blank New request sheet (15 Dec 2026).
+    private(set) var requestsError: String?
+    private(set) var fitnessError: String?
+    private(set) var wishListError: String?
     /// What the last send of Apple Health weigh-ins did.
     private(set) var weightStatus: String?
+    private(set) var sendingWeights = false
+    /// When abera.tech last took an upload from this phone.
+    private(set) var weightsSentAt: Date?
+    /// A request taken off the list, sent to abera.tech once Undo has had
+    /// its time.
+    private(set) var pendingRemoval: (item: RequestItem, index: Int)?
+    private var removalTask: Task<Void, Never>?
+    /// How long Undo shows before the removal is sent.
+    var undoWindow: Duration = .seconds(5)
 
     let dependencies: Dependencies
 
@@ -39,8 +56,8 @@ final class AppModel {
     /// `authenticate` opens the sheet and returns its last address.
     func signIn(authenticate: @escaping @MainActor (URL) async throws -> URL) async {
         signInError = nil
-        busy = true
-        defer { busy = false }
+        signingIn = true
+        defer { signingIn = false }
         let signIn = SignIn(server: dependencies.server)
         do {
             let callback: URL
@@ -80,9 +97,10 @@ final class AppModel {
         guard let client = client() else { return }
         do {
             requests = try await client.requests()
-            error = nil
+            if let pendingRemoval { requests.removeAll { $0.id == pendingRemoval.item.id } }
+            requestsError = nil
         } catch {
-            await handle(error)
+            requestsError = await message(error)
         }
     }
 
@@ -90,8 +108,10 @@ final class AppModel {
         guard let client = client() else { return }
         do {
             wishList = try await client.wishList()
+            wishListLoaded = true
+            wishListError = nil
         } catch {
-            await handle(error)
+            wishListError = await message(error)
         }
     }
 
@@ -99,98 +119,129 @@ final class AppModel {
         guard let client = client() else { return }
         do {
             fitness = try await client.fitness()
+            fitnessError = nil
         } catch {
-            await handle(error)
+            fitnessError = await message(error)
         }
     }
 
     // MARK: Requests
 
-    /// True when abera.tech stored it, so the form can close.
-    func add(_ input: RequestInput) async -> Bool {
-        if let problem = input.problem {
-            error = problem
-            return false
-        }
-        guard let client = client() else { return false }
-        busy = true
-        defer { busy = false }
+    /// Each returns nil when abera.tech stored it, so the sheet can close,
+    /// or what went wrong, for the sheet that asked to show.
+    func add(_ input: RequestInput) async -> String? {
+        if let problem = input.problem { return problem }
+        guard let client = client() else { return APIError.unauthorized.message }
         do {
             let item = try await client.addRequest(input)
             requests.insert(item, at: 0)
-            error = nil
-            return true
+            return nil
         } catch {
-            await handle(error)
-            return false
+            return await message(error)
         }
     }
 
-    func edit(_ id: String, _ input: RequestInput) async -> Bool {
-        if let problem = input.problem {
-            error = problem
-            return false
-        }
-        guard let client = client() else { return false }
-        busy = true
-        defer { busy = false }
+    func edit(_ id: String, _ input: RequestInput) async -> String? {
+        if let problem = input.problem { return problem }
+        guard let client = client() else { return APIError.unauthorized.message }
         do {
             let item = try await client.editRequest(id: id, input)
             if let index = requests.firstIndex(where: { $0.id == id }) { requests[index] = item }
-            error = nil
-            return true
+            return nil
         } catch {
-            await handle(error)
-            return false
+            return await message(error)
         }
     }
 
-    /// Neb sets a request's status. True when abera.tech stored it in
-    /// Tasks, so the sheet can close.
-    func setStatus(_ id: String, _ change: StatusChange) async -> Bool {
-        if let problem = change.problem {
-            error = problem
-            return false
-        }
-        guard isOwner, let client = client() else { return false }
-        busy = true
-        defer { busy = false }
+    /// Neb sets a request's status.
+    func setStatus(_ id: String, _ change: StatusChange) async -> String? {
+        if let problem = change.problem { return problem }
+        guard isOwner, let client = client() else { return APIError.forbidden.message }
         do {
             let item = try await client.setRequestStatus(id: id, change)
             if let index = requests.firstIndex(where: { $0.id == id }) { requests[index] = item }
-            error = nil
-            return true
+            return nil
         } catch {
-            await handle(error)
-            return false
+            return await message(error)
         }
     }
 
-    /// Off her list at once. abera.tech archives it in Notion with the reason
-    /// "Removed by" her name, and never deletes it.
-    func remove(_ id: String) async {
+    /// The swipe's Done, which has no sheet. The row shows Done at once and
+    /// goes back, with the error on the list, if abera.tech refuses.
+    func markDone(_ id: String) async {
+        guard let index = requests.firstIndex(where: { $0.id == id }) else { return }
+        let before = requests[index]
+        requests[index].status = .done
+        requests[index].editable = false
+        if let failure = await setStatus(id, StatusChange(status: .done)) {
+            if let now = requests.firstIndex(where: { $0.id == id }) { requests[now] = before }
+            requestsError = failure
+        } else {
+            requestsError = nil
+        }
+    }
+
+    /// Off the list at once, with Undo. abera.tech is told once Undo has
+    /// had its time, or when the app leaves the screen, and archives it in
+    /// Notion with the reason "Removed by" the person's name. It never
+    /// deletes. Build 56 removed on the swipe with no way back.
+    func remove(_ item: RequestItem) {
+        if let earlier = pendingRemoval { Task { await send(removalOf: earlier.item, at: earlier.index) } }
+        removalTask?.cancel()
+        let index = requests.firstIndex { $0.id == item.id } ?? 0
+        pendingRemoval = (item, index)
+        requests.removeAll { $0.id == item.id }
+        removalTask = Task { [undoWindow] in
+            try? await Task.sleep(for: undoWindow)
+            guard !Task.isCancelled else { return }
+            await self.commitRemoval()
+        }
+    }
+
+    func undoRemoval() {
+        removalTask?.cancel()
+        removalTask = nil
+        guard let (item, index) = pendingRemoval else { return }
+        pendingRemoval = nil
+        restore(item, at: index)
+    }
+
+    /// Sends the removal waiting on Undo, if there is one.
+    func commitRemoval() async {
+        removalTask?.cancel()
+        removalTask = nil
+        guard let (item, index) = pendingRemoval else { return }
+        pendingRemoval = nil
+        await send(removalOf: item, at: index)
+    }
+
+    private func send(removalOf item: RequestItem, at index: Int) async {
         guard let client = client() else { return }
-        let before = requests
-        requests.removeAll { $0.id == id }
         do {
-            try await client.removeRequest(id: id)
-            error = nil
+            try await client.removeRequest(id: item.id)
+            requestsError = nil
         } catch {
-            requests = before
-            await handle(error)
+            restore(item, at: index)
+            requestsError = await message(error)
         }
     }
 
-    func clearError() { error = nil }
+    private func restore(_ item: RequestItem, at index: Int) {
+        guard !requests.contains(where: { $0.id == item.id }) else { return }
+        requests.insert(item, at: min(index, requests.count))
+    }
 
     // MARK: Apple Health
 
     /// The last 30 days of Apple Health weigh-ins to abera.tech/fitness.
     /// The first time, iOS shows the Health sheet.
     func sendWeights() async {
-        guard isOwner, let weights = dependencies.weights else { return }
+        guard isOwner, let weights = dependencies.weights, !sendingWeights else { return }
+        sendingWeights = true
+        defer { sendingWeights = false }
         await dependencies.health?.requestAccess()
         weightStatus = await weights.run().message
+        weightsSentAt = await weights.lastSent()
     }
 
     /// Sends a weigh-in when HealthKit adds one, with the app closed too.
@@ -205,13 +256,13 @@ final class AppModel {
         session.map { AberaClient(session: $0, transport: dependencies.transport) }
     }
 
-    private func handle(_ error: APIError) async {
-        if error == .unauthorized {
-            await forget()
-            signInError = error.message
-        } else {
-            self.error = error.message
-        }
+    /// What to show for a failure. A 401 ends the session instead, and the
+    /// sign-in screen says why.
+    private func message(_ error: APIError) async -> String? {
+        guard error == .unauthorized else { return error.message }
+        await forget()
+        signInError = error.message
+        return nil
     }
 
     private func forget() async {
@@ -220,8 +271,15 @@ final class AppModel {
         requests = []
         wishList = []
         fitness = nil
+        wishListLoaded = false
         weightStatus = nil
-        error = nil
+        weightsSentAt = nil
+        requestsError = nil
+        fitnessError = nil
+        wishListError = nil
+        removalTask?.cancel()
+        removalTask = nil
+        pendingRemoval = nil
     }
 
     static func describe(_ failure: SignIn.Failure) -> String {

@@ -95,7 +95,7 @@ public struct RequestInput: Codable, Equatable, Sendable {
             return "Details hold at most \(Self.maxDetails) characters."
         }
         if let link = input.link {
-            guard let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+            guard let url = URL(string: link), url.scheme?.lowercased() == "https", url.host != nil else {
                 return "The link must start with https://."
             }
         }
@@ -194,11 +194,40 @@ public struct FitnessSummary: Codable, Equatable, Sendable {
         public var met: Bool?
         public var projected: Double?
         public var probability: Double?
+        /// The date this goal's forecast is read at. A lifetime goal has no
+        /// due date and is read five years out, so it differs from the
+        /// summary's date.
+        public var dueOn: String?
+        /// A goal in the workbook's Lifetime goal group.
+        public var lifetime: Bool
         public var id: String { label }
+
+        /// The date to show beside the forecast: the goal's own, else the summary's.
+        public func forecastOn(_ summary: FitnessSummary) -> String? { dueOn ?? summary.dueOn }
+
+        enum CodingKeys: String, CodingKey {
+            case label, unit, lowerIsBetter, current, currentOn, goal, met, projected, probability, dueOn, lifetime
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            label = try c.decode(String.self, forKey: .label)
+            unit = try c.decode(String.self, forKey: .unit)
+            lowerIsBetter = try c.decodeIfPresent(Bool.self, forKey: .lowerIsBetter) ?? false
+            current = try c.decodeIfPresent(Double.self, forKey: .current)
+            currentOn = try c.decodeIfPresent(String.self, forKey: .currentOn)
+            goal = try c.decodeIfPresent(Double.self, forKey: .goal)
+            met = try c.decodeIfPresent(Bool.self, forKey: .met)
+            projected = try c.decodeIfPresent(Double.self, forKey: .projected)
+            probability = try c.decodeIfPresent(Double.self, forKey: .probability)
+            dueOn = try c.decodeIfPresent(String.self, forKey: .dueOn)
+            lifetime = try c.decodeIfPresent(Bool.self, forKey: .lifetime) ?? false
+        }
 
         public init(
             label: String, unit: String, lowerIsBetter: Bool = false, current: Double? = nil, currentOn: String? = nil,
-            goal: Double? = nil, met: Bool? = nil, projected: Double? = nil, probability: Double? = nil
+            goal: Double? = nil, met: Bool? = nil, projected: Double? = nil, probability: Double? = nil,
+            dueOn: String? = nil, lifetime: Bool = false
         ) {
             self.label = label
             self.unit = unit
@@ -209,6 +238,8 @@ public struct FitnessSummary: Codable, Equatable, Sendable {
             self.met = met
             self.projected = projected
             self.probability = probability
+            self.dueOn = dueOn
+            self.lifetime = lifetime
         }
     }
 
