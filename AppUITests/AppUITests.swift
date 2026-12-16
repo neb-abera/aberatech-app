@@ -311,9 +311,12 @@ final class AppUITests: XCTestCase {
     func testWhereToBuyOpensTheStorePage() {
         let app = launch()
         open("Wish list", in: app)
-        // A Button on iOS 26, a Link on iOS 27 (2026-12-16).
-        let link = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Where to buy'")).firstMatch
-        XCTAssertTrue(link.waitForExistence(timeout: 10), app.debugDescription)
+        // A Button on iOS 26, a Link on iOS 27 (2026-12-16). Asked by type and
+        // name: a label search over the whole tree took 20 s on the iOS 27 runner.
+        let asLink = app.links["Where to buy"].firstMatch
+        let asButton = app.buttons["Where to buy"].firstMatch
+        XCTAssertTrue(poll(10) { asLink.exists || asButton.exists }, app.debugDescription)
+        let link = asLink.exists ? asLink : asButton
         link.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20))
