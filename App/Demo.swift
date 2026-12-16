@@ -10,7 +10,9 @@
     /// the sign-in screen, and Sign in finishes at once without a browser.
     /// `-demo-health` sends Apple Health weigh-ins to the demo server
     /// through the simulator's real HealthKit, with one weigh-in of
-    /// 77.111 kg put there first.
+    /// 77.111 kg put there first. `-demo-writes-time-out` makes every write
+    /// time out, `-demo-reads-fail` makes fitness and the wish list fail,
+    /// and `-demo-slow` makes abera.tech answer after 3 s.
     enum Demo {
         static let token = "abt_" + String(repeating: "D", count: 43)
 
@@ -21,6 +23,9 @@
             let name = owner ? "Neb" : "Heb"
             let server = FakeAberaServer(
                 token: token, name: name, role: role, requests: requests, wishList: wishList, fitness: fitness)
+            if arguments.contains("-demo-writes-time-out") { Task { await server.setWritesTimeOut(true) } }
+            if arguments.contains("-demo-reads-fail") { Task { await server.setReadsFail(true) } }
+            if arguments.contains("-demo-slow") { Task { await server.setLatency(.seconds(3)) } }
             let session = Session(server: Session.production, token: token, name: name, role: role)
             let credentials = MemoryCredentials(arguments.contains("-demo-signed-out") ? nil : session)
             let health = arguments.contains("-demo-health") ? HealthKitWeights(writes: true) : nil
@@ -44,20 +49,34 @@
             RequestItem(
                 id: "r1", title: "Rake the leaves to the tree box", details: "Section B, before Sunday",
                 due: "2026-11-29", fromEmail: true),
-            RequestItem(id: "r2", title: "Fix the bathroom faucet", status: .inProgress),
+            RequestItem(id: "r2", title: "Fix the bathroom faucet", due: inAMonth, status: .inProgress),
             RequestItem(id: "r3", title: "Book the flight to Kansas City", status: .done, editable: false),
             RequestItem(
                 id: "r4", title: "Paint the fence", status: .notDoing, reason: "Hiring it out", editable: false),
         ]
 
+        /// A due date a month from today, so it is never overdue whatever day the tests run.
+        static var inAMonth: String {
+            DayText.wire.string(from: Calendar.current.date(byAdding: .month, value: 1, to: .now) ?? .now)
+        }
+
         static let wishList: [WishItem] = [
             WishItem(id: "w1", item: "Running shoes", pick: "Nike Pegasus 42", price: 160, buyWindow: "Now"),
             WishItem(id: "w2", item: "AI camera", price: 299, buyWindow: "Q1 2027"),
+            WishItem(
+                id: "w3", item: "Rowing seat pad", price: 30, buyWindow: "Before a deadline", deadline: "2026-11-12"),
         ]
 
         static let fitness = FitnessSummary(
-            dueOn: "2027-12-31",
+            dueOn: "2028-12-31",
             sections: [
+                .init(
+                    name: "Lifetime goal",
+                    goals: [
+                        .init(
+                            label: "3200 m", unit: "s", lowerIsBetter: true, current: 806, goal: 570, met: false,
+                            projected: 640, dueOn: "2031-12-14", lifetime: true)
+                    ]),
                 .init(
                     name: "Strength",
                     goals: [

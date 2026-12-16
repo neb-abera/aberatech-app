@@ -19,8 +19,11 @@ public enum APIError: Error, Equatable, Sendable {
     case unavailable
     case status(Int)
     case badResponse
-    /// No connection, a timeout, DNS.
+    /// No connection, DNS.
     case offline
+    /// abera.tech took longer than the request's 20 s. Build 56 called this
+    /// "No connection" (15 Dec 2026), though the phone was online.
+    case timedOut
 
     /// What the screen says.
     public var message: String {
@@ -34,6 +37,7 @@ public enum APIError: Error, Equatable, Sendable {
         case .status(let code): "abera.tech answered \(code)."
         case .badResponse: "abera.tech sent something this app cannot read."
         case .offline: "No connection to abera.tech."
+        case .timedOut: "abera.tech did not answer within 20 seconds. Try again."
         }
     }
 }
@@ -126,6 +130,8 @@ public struct AberaClient: Sendable {
             (data, response) = try await transport.send(request(method, path, body: body))
         } catch let error as APIError {
             throw error
+        } catch let error as URLError where error.code == .timedOut {
+            throw .timedOut
         } catch {
             throw .offline
         }

@@ -14,11 +14,21 @@ struct MeView: View {
                 }
                 if model.isOwner {
                     Section {
-                        Button("Send weigh-ins now") { Task { await model.sendWeights() } }
-                            .disabled(model.busy)
-                            .accessibilityIdentifier("send-weights")
+                        Button {
+                            Task { await model.sendWeights() }
+                        } label: {
+                            Sending(title: "Send weigh-ins now", sending: model.sendingWeights)
+                        }
+                        .disabled(model.sendingWeights)
+                        .accessibilityIdentifier("send-weights")
                         if let status = model.weightStatus {
                             Text(status).font(.footnote).accessibilityIdentifier("weight-status")
+                        }
+                        if let sent = model.weightsSentAt {
+                            Text("Last upload \(DayText.stamp(sent))")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("weights-sent-at")
                         }
                     } header: {
                         Text("Apple Health")
