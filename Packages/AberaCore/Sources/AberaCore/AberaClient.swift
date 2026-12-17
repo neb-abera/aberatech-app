@@ -24,6 +24,10 @@ public enum APIError: Error, Equatable, Sendable {
     /// abera.tech took longer than the request's 20 s. Build 56 called this
     /// "No connection" (15 Dec 2026), though the phone was online.
     case timedOut
+    /// The task that sent it was cancelled. The 5e6aae7 build called this
+    /// "No connection" (17 Dec 2026), when the Undo timer cancelled its own
+    /// removal.
+    case cancelled
 
     /// What the screen says.
     public var message: String {
@@ -38,6 +42,7 @@ public enum APIError: Error, Equatable, Sendable {
         case .badResponse: "abera.tech sent something this app cannot read."
         case .offline: "No connection to abera.tech."
         case .timedOut: "abera.tech did not answer within 20 seconds. Try again."
+        case .cancelled: "The app stopped the request before abera.tech answered. Try again."
         }
     }
 }
@@ -132,6 +137,10 @@ public struct AberaClient: Sendable {
             throw error
         } catch let error as URLError where error.code == .timedOut {
             throw .timedOut
+        } catch let error as URLError where error.code == .cancelled {
+            throw .cancelled
+        } catch is CancellationError {
+            throw .cancelled
         } catch {
             throw .offline
         }

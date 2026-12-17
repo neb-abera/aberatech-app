@@ -335,6 +335,27 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(poll(5) { !app.staticTexts["Add a title."].exists }, app.debugDescription)
     }
 
+    /// The 5e6aae7 build refused "https://x.test bad" with "The link must
+    /// start with https://." (17 Dec 2026).
+    func testALinkWithASpaceIsRefusedForTheSpace() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["add-request"].waitForExistence(timeout: 15))
+        app.buttons["add-request"].tap()
+        let title = app.textFields["request-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 15), app.debugDescription)
+        title.tap()
+        title.typeText("Buy leaf bags")
+        let link = app.textFields["request-link"]
+        for _ in 0..<3 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        link.typeText("https://x.test bad")
+        app.buttons["save-request"].tap()
+        let spaces = app.staticTexts["A link can't contain spaces."]
+        XCTAssertTrue(spaces.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["The link must start with https://."].exists)
+        XCTAssertTrue(app.buttons["save-request"].exists, "The sheet stays open")
+    }
+
     func testFitnessThatFailsToLoadSaysSoAndTriesAgain() {
         let app = launch("-demo-reads-fail")
         open("Fitness", in: app)
@@ -408,9 +429,14 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
         remove.tap()
         XCTAssertTrue(poll(12) { !undo.exists }, "Undo leaves after its time")
-        app.collectionViews.firstMatch.swipeDown()
+        // The 5e6aae7 build cancelled its own send here: the request came
+        // back with "No connection to abera.tech." (17 Dec 2026).
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         XCTAssertFalse(faucet.exists, app.debugDescription)
+        XCTAssertFalse(app.staticTexts["No connection to abera.tech."].exists, app.debugDescription)
+        app.collectionViews.firstMatch.swipeDown()
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        XCTAssertFalse(faucet.exists, "abera.tech still has it: " + app.debugDescription)
     }
 
     func testNebIsNotToldARemovedRequestIsMarkedRemovedByHim() {
@@ -419,9 +445,11 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(rake.waitForExistence(timeout: 15))
         rake.tap()
         let remove = app.buttons["remove-request"]
-        for _ in 0..<4 where !(remove.exists && remove.isHittable) { app.swipeUp() }
+        // At the largest text size the footer sits a screen below the button.
+        let footer = app.staticTexts["It leaves the list, with Undo. Notion Tasks keeps it as Archived."]
+        for _ in 0..<6 where !(remove.exists && footer.exists && footer.isHittable) { app.swipeUp() }
         XCTAssertTrue(remove.exists, app.debugDescription)
-        XCTAssertTrue(app.staticTexts["It leaves the list, with Undo. Notion Tasks keeps it as Archived."].exists)
+        XCTAssertTrue(footer.exists, app.debugDescription)
         XCTAssertFalse(
             app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'removed by you'")).firstMatch.exists)
     }
