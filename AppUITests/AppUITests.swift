@@ -424,9 +424,11 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(rake.waitForExistence(timeout: 15))
         rake.tap()
         let remove = app.buttons["remove-request"]
-        for _ in 0..<4 where !(remove.exists && remove.isHittable) { app.swipeUp() }
+        // At the largest text size the footer sits a screen below the button.
+        let footer = app.staticTexts["It leaves the list, with Undo. Notion Tasks keeps it as Archived."]
+        for _ in 0..<6 where !(remove.exists && footer.exists && footer.isHittable) { app.swipeUp() }
         XCTAssertTrue(remove.exists, app.debugDescription)
-        XCTAssertTrue(app.staticTexts["It leaves the list, with Undo. Notion Tasks keeps it as Archived."].exists)
+        XCTAssertTrue(footer.exists, app.debugDescription)
         XCTAssertFalse(
             app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'removed by you'")).firstMatch.exists)
     }
