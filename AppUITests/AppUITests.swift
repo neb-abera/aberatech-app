@@ -408,9 +408,14 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
         remove.tap()
         XCTAssertTrue(poll(12) { !undo.exists }, "Undo leaves after its time")
-        app.collectionViews.firstMatch.swipeDown()
+        // The 5e6aae7 build cancelled its own send here: the request came
+        // back with "No connection to abera.tech." (17 Dec 2026).
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         XCTAssertFalse(faucet.exists, app.debugDescription)
+        XCTAssertFalse(app.staticTexts["No connection to abera.tech."].exists, app.debugDescription)
+        app.collectionViews.firstMatch.swipeDown()
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        XCTAssertFalse(faucet.exists, "abera.tech still has it: " + app.debugDescription)
     }
 
     func testNebIsNotToldARemovedRequestIsMarkedRemovedByHim() {

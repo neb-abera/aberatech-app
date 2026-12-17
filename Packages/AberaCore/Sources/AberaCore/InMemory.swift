@@ -110,6 +110,8 @@ public actor FakeAberaServer: HTTPTransport {
 
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if latency > .zero { try? await Task.sleep(for: latency) }
+        // URLSession stops a cancelled task's request with this error.
+        guard !Task.isCancelled else { throw URLError(.cancelled) }
         guard !offline else { throw URLError(.notConnectedToInternet) }
         let method = request.httpMethod ?? "GET"
         let path = request.url?.path ?? ""

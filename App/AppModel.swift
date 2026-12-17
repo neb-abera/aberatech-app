@@ -194,7 +194,14 @@ final class AppModel {
         removalTask = Task { [undoWindow] in
             try? await Task.sleep(for: undoWindow)
             guard !Task.isCancelled else { return }
-            await self.commitRemoval()
+            // From here the timer is done. Undo, a later removal, and the
+            // app leaving the screen must not cancel the send. The 5e6aae7
+            // build called commitRemoval here, which cancelled this task,
+            // so the removal never reached abera.tech (17 Dec 2026).
+            self.removalTask = nil
+            guard let (item, index) = self.pendingRemoval else { return }
+            self.pendingRemoval = nil
+            await self.send(removalOf: item, at: index)
         }
     }
 
