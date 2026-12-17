@@ -335,6 +335,27 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(poll(5) { !app.staticTexts["Add a title."].exists }, app.debugDescription)
     }
 
+    /// The 5e6aae7 build refused "https://x.test bad" with "The link must
+    /// start with https://." (17 Dec 2026).
+    func testALinkWithASpaceIsRefusedForTheSpace() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["add-request"].waitForExistence(timeout: 15))
+        app.buttons["add-request"].tap()
+        let title = app.textFields["request-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 15), app.debugDescription)
+        title.tap()
+        title.typeText("Buy leaf bags")
+        let link = app.textFields["request-link"]
+        for _ in 0..<3 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        link.typeText("https://x.test bad")
+        app.buttons["save-request"].tap()
+        let spaces = app.staticTexts["A link can't contain spaces."]
+        XCTAssertTrue(spaces.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["The link must start with https://."].exists)
+        XCTAssertTrue(app.buttons["save-request"].exists, "The sheet stays open")
+    }
+
     func testFitnessThatFailsToLoadSaysSoAndTriesAgain() {
         let app = launch("-demo-reads-fail")
         open("Fitness", in: app)

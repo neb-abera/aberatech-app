@@ -94,10 +94,20 @@ public struct RequestInput: Codable, Equatable, Sendable {
         if (input.details?.count ?? 0) > Self.maxDetails {
             return "Details hold at most \(Self.maxDetails) characters."
         }
-        if let link = input.link {
-            guard let url = URL(string: link), url.scheme?.lowercased() == "https", url.host != nil else {
-                return "The link must start with https://."
-            }
+        if let link = input.link { return Self.problem(link: link) }
+        return nil
+    }
+
+    /// Each refusal names its own fault. The 5e6aae7 build said "must start
+    /// with https://" of "https://x.test bad" (17 Dec 2026).
+    static func problem(link: String) -> String? {
+        if link.contains(where: \.isWhitespace) { return "A link can't contain spaces." }
+        guard link.lowercased().hasPrefix("https:") else { return "The link must start with https://." }
+        guard let url = URL(string: link, encodingInvalidCharacters: false) else {
+            return "That is not a full web address."
+        }
+        guard let host = url.host, !host.isEmpty else {
+            return "Add the site after https://, as in https://example.com."
         }
         return nil
     }
